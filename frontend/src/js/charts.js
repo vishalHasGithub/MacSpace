@@ -210,43 +210,72 @@ export function createArcGauge({ percent, label, statusText, color = "var(--acce
 }
 
 /**
- * Builds a proportional row-packed interactive SVG Treemap of top storage categories.
+ * Builds a clean, non-clipping proportional Space Map (Treemap):
+ * - Top 2 categories on a tall primary row
+ * - Next 3 categories on a wide secondary row (no clipped units/names)
+ * - Remaining smaller categories as crisp clickable pill chips below
+ * Includes a live hover readout bar showing full name, size, share, and file count.
  */
 export function createTreemap(items, onSelect) {
   const wrap = document.createElement("div");
   wrap.className = "treemap-wrap";
-  const valid = (items || []).filter((it) => it.allocatedSize > 0).slice(0, 10);
+  const valid = (items || []).filter((it) => it.allocatedSize > 0).slice(0, 12);
   const total = valid.reduce((sum, it) => sum + it.allocatedSize, 0);
   if (valid.length === 0 || total <= 0) {
     wrap.textContent = "No category data yet.";
     return wrap;
   }
 
-  // Two-row proportional layout (top 3 big items on row 1, rest on row 2) for clean legibility.
-  const row1 = valid.slice(0, 3);
-  const row2 = valid.slice(3);
-  const row1Sum = row1.reduce((s, it) => s + it.allocatedSize, 0);
-  const row1Frac = row2.length > 0 ? Math.max(0.42, Math.min(0.72, row1Sum / total)) : 1;
+  // Split into primary (top 2), secondary (next 3 that are >= 3.5%), and compact chips (rest).
+  const row1 = valid.slice(0, 2);
+  const row2 = [];
+  const chips = [];
+  for (const it of valid.slice(2)) {
+    const share = (it.allocatedSize / total) * 100;
+    if (row2.length < 3 && share >= 3.5) {
+      row2.push(it);
+    } else {
+      chips.push(it);
+    }
+  }
 
-  const buildRow = (rowItems, heightPct, startDelay) => {
+  const readout = document.createElement("div");
+  readout.className = "treemap-readout";
+  readout.textContent = "Hover any block to inspect · Click to explore";
+
+  const showInfo = (it) => {
+    const share = ((it.allocatedSize / total) * 100).toFixed(1);
+    const files = it.fileCount ? ` · ${Number(it.fileCount).toLocaleString()} files` : "";
+    readout.textContent = `${it.label} — ${fmtBytes(it.allocatedSize)} (${share}% of scanned)${files}`;
+  };
+  const resetInfo = () => {
+    readout.textContent = "Hover any block to inspect · Click to explore";
+  };
+
+  const buildRow = (rowItems, rowClass, startDelay) => {
     const rowSum = rowItems.reduce((s, it) => s + it.allocatedSize, 0) || 1;
     const rowEl = document.createElement("div");
-    rowEl.className = "treemap-row";
-    rowEl.style.flex = String(heightPct);
+    rowEl.className = `treemap-row ${rowClass}`;
 
     rowItems.forEach((it, idx) => {
       const share = (it.allocatedSize / total) * 100;
+      // Keep minimum visual weight so labels never crush into slivers.
+      const weight = Math.max(0.24, it.allocatedSize / rowSum);
+
       const tile = document.createElement("button");
       tile.type = "button";
       tile.className = "treemap-tile";
-      tile.style.flex = String(Math.max(0.06, it.allocatedSize / rowSum));
+      tile.style.flex = `${weight.toFixed(3)} 1 0`;
       tile.style.setProperty("--tile-color", catColor(it.category));
       tile.style.animationDelay = `${(startDelay + idx) * 45}ms`;
-      tile.title = `${it.label}: ${fmtBytes(it.allocatedSize)} (${share.toFixed(1)}% of scanned)`;
+      tile.title = `${it.label}: ${fmtBytes(it.allocatedSize)} (${share.toFixed(1)}%)`;
 
       const name = document.createElement("span");
       name.className = "treemap-name";
       name.textContent = it.label;
+
+      const meta = document.createElement("span");
+      meta.className = "treemap-meta";
 
       const size = document.createElement("span");
       size.className = "treemap-size";
@@ -256,17 +285,61 @@ export function createTreemap(items, onSelect) {
       pct.className = "treemap-pct";
       pct.textContent = `${share.toFixed(1)}%`;
 
+      meta.appendChild(size);
+      meta.appendChild(pct);
       tile.appendChild(name);
-      tile.appendChild(size);
-      if (share >= 6) tile.appendChild(pct);
+      tile.appendChild(meta);
+
+      tile.addEventListener("mouseenter", () => showInfo(it));
+      tile.addEventListener("focus", () => showInfo(it));
+      tile.addEventListener("mouseleave", resetInfo);
+      tile.addEventListener("blur", resetInfo);
       if (onSelect) tile.addEventListener("click", () => onSelect(it));
       rowEl.appendChild(tile);
     });
     return rowEl;
   };
 
-  wrap.appendChild(buildRow(row1, row1Frac, 0));
-  if (row2.length > 0) wrap.appendChild(buildRow(row2, 1 - row1Frac, row1.length));
+  wrap.appendChild(buildRow(row1, "treemap-row-primary", 0));
+  if (row2.length > 0) wrap.appendChild(buildRow(row2, "treemap-row-secondary", row1.length));
+
+  if (chips.length > 0) {
+    const chipRow = document.createElement("div");
+    chipRow.className = "treemap-chips";
+    chips.forEach((it) => {
+      const share = (it.allocatedSize / total) * 100;
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "treemap-chip";
+      chip.title = `${it.label}: ${fmtBytes(it.allocatedSize)} (${share.toFixed(1)}%)`;
+
+      const dot = document.createElement("span");
+      dot.className = "legend-swatch";
+      dot.style.background = catColor(it.category);
+      dot.style.flexShrink = "0";
+
+      const label = document.createElement("span");
+      label.className = "treemap-chip-label";
+      label.textContent = it.label;
+
+      const val = document.createElement("span");
+      val.className = "treemap-chip-val";
+      val.textContent = fmtBytes(it.allocatedSize);
+
+      chip.appendChild(dot);
+      chip.appendChild(label);
+      chip.appendChild(val);
+      chip.addEventListener("mouseenter", () => showInfo(it));
+      chip.addEventListener("focus", () => showInfo(it));
+      chip.addEventListener("mouseleave", resetInfo);
+      chip.addEventListener("blur", resetInfo);
+      if (onSelect) chip.addEventListener("click", () => onSelect(it));
+      chipRow.appendChild(chip);
+    });
+    wrap.appendChild(chipRow);
+  }
+
+  wrap.appendChild(readout);
   return wrap;
 }
 

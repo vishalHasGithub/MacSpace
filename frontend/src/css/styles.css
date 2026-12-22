@@ -801,59 +801,111 @@ tbody tr:hover { background: var(--bg-surface-hover); }
 .gauge-pct { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
 .gauge-status { font-size: 11px; color: var(--text-secondary); font-weight: 500; }
 
-/* Interactive Treemap */
+/* Interactive Treemap (non-clipping responsive layout) */
 .treemap-wrap {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  height: 206px;
+  gap: 8px;
 }
 .treemap-row {
   display: flex;
-  gap: 6px;
-  min-height: 0;
+  gap: 8px;
+  min-width: 0;
 }
+.treemap-row-primary { min-height: 112px; }
+.treemap-row-secondary { min-height: 78px; }
 .treemap-tile {
   position: relative;
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
+  justify-content: space-between;
   align-items: flex-start;
-  padding: 10px 11px;
+  gap: 8px;
+  padding: 11px 12px;
   border: 1px solid color-mix(in srgb, var(--tile-color) 42%, transparent);
-  border-radius: 9px;
-  background: linear-gradient(155deg, color-mix(in srgb, var(--tile-color) 28%, var(--bg-surface)) 0%, color-mix(in srgb, var(--tile-color) 14%, var(--bg-surface)) 100%);
+  border-radius: 10px;
+  background: linear-gradient(155deg, color-mix(in srgb, var(--tile-color) 28%, var(--bg-surface)) 0%, color-mix(in srgb, var(--tile-color) 13%, var(--bg-surface)) 100%);
   color: var(--text-primary);
   text-align: left;
   cursor: pointer;
   overflow: hidden;
-  min-width: 56px;
+  min-width: 0;
+  font: inherit;
   animation: tilePop 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
   transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
 }
-.treemap-tile:hover {
+.treemap-tile:hover,
+.treemap-tile:focus-visible {
   transform: translateY(-2px);
   border-color: var(--tile-color);
   box-shadow: 0 6px 16px color-mix(in srgb, var(--tile-color) 22%, transparent);
+  outline: none;
 }
 .treemap-name {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
+  line-height: 1.25;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 100%;
+  width: 100%;
+}
+.treemap-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  min-width: 0;
 }
 .treemap-size {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   font-family: var(--mono);
-  margin-top: 2px;
+  line-height: 1.2;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
+.treemap-row-secondary .treemap-size { font-size: 13px; }
 .treemap-pct {
-  font-size: 10px;
+  font-size: 10.5px;
   color: var(--text-secondary);
+  line-height: 1.2;
+}
+.treemap-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+.treemap-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 99px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, transform 140ms ease;
+}
+.treemap-chip:hover {
+  border-color: var(--accent);
+  background: var(--bg-surface-hover);
+  transform: translateY(-1px);
+}
+.treemap-chip-label { font-weight: 500; white-space: nowrap; }
+.treemap-chip-val { font-family: var(--mono); color: var(--text-secondary); white-space: nowrap; }
+.treemap-readout {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  padding-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Ranked Category / Directory Bars */

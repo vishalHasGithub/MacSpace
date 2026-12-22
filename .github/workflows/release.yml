@@ -1,18 +1,26 @@
-# Zero-cost release workflow for public GitHub repositories.
-# Builds a Universal (arm64 + amd64) MacSpace.app, DMG installer, and SHA256SUMS.txt on tag push.
-name: Release macOS (Zero-Cost)
+# Zero-cost CI verification and release pipeline for public GitHub repositories.
+# Every commit/PR runs full verification + DMG build & mount test.
+# Publishing to GitHub Releases runs ONLY on v* tags after ALL verification gates pass.
+name: Verify, Build & Release (macOS)
 
 on:
   push:
+    branches:
+      - main
     tags:
       - "v*"
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build-macos:
+  # Stage 1: Static analysis, formatting, security hygiene, vuln scan & race tests.
+  verify:
+    name: Verify Code, Security & Tests
     runs-on: macos-latest
     steps:
       - name: Checkout repository
@@ -23,16 +31,87 @@ jobs:
         with:
           go-version: "1.26"
 
-      - name: Verify code & run race tests
+      - name: Check Go formatting (gofmt)
         run: |
-          go vet ./...
-          go test -race ./...
+          UNFORMATTED="$(gofmt -l app.go main.go internal/ tests/)"
+          if [ -n "${UNFORMATTED}" ]; then
+            echo "ERROR: Unformatted Go files:"
+            echo "${UNFORMATTED}"
+            exit 1
+          fi
+          echo "gofmt OK"
 
-      - name: Build Universal binary (arm64 + amd64, macOS 13+)
+      - name: Static analysis (go vet)
+        run: go vet ./...
+
+      - name: Validate JSON rules & category defaults
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          if [ -z "${VERSION}" ] || [ "${VERSION}" = "main" ]; then
-            VERSION="1.0.0"
+          for f in resources/rules/*.json internal/categorizer/default_categories.json; do
+            python3 -m json.tool "$f" >/dev/null || { echo "Invalid JSON: $f"; exit 1; }
+          done
+          echo "All JSON rule and category files valid"
+
+      - name: Security & offline hygiene checks
+        run: |
+          # Ensure no dynamic innerHTML/outerHTML/eval usage in JS code (ignoring comments).
+          if grep -rnE "^\s*[^/].*(\.innerHTML|\.outerHTML|\beval\()" frontend/src/js/app.js frontend/src/js/charts.js frontend/src/js/utils.js; then
+            echo "ERROR: Unsafe DOM/eval call found in dynamic frontend JS"
+            exit 1
+          fi
+          # Ensure no external http/https CDN URLs in frontend (ignoring W3C SVG namespace URI).
+          if grep -rnE "https?://" frontend/index.html frontend/src/ | grep -v "http://www.w3.org/2000/svg"; then
+            echo "ERROR: External URL detected in offline frontend"
+            exit 1
+          fi
+          # Ensure no shell rm -rf or sh -c in production Go code or JSON rules (exclude *_test.go).
+          if grep -rnE "rm -rf|sh -c" --exclude="*_test.go" app.go main.go internal/ resources/; then
+            echo "ERROR: Forbidden shell/rm pattern detected"
+            exit 1
+          fi
+          # Validate Info.plist syntax.
+          plutil -lint build/darwin/Info.plist
+          echo "Security & offline hygiene checks passed"
+
+      - name: Verify release tag matches app version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          TAG_VER="${GITHUB_REF_NAME#v}"
+          CFG_VER="$(grep 'AppVersion' internal/config/config.go | sed -E 's/.*"([^"]+)".*/\1/')"
+          PLIST_VER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' build/darwin/Info.plist)"
+          echo "Tag=${TAG_VER} Config=${CFG_VER} Info.plist=${PLIST_VER}"
+          if [ "${TAG_VER}" != "${CFG_VER}" ] || [ "${TAG_VER}" != "${PLIST_VER}" ]; then
+            echo "ERROR: Version mismatch between git tag, config.go, and Info.plist"
+            exit 1
+          fi
+
+      - name: Run unit, integration & security tests with race detector
+        run: go test -race -count=1 -v ./...
+
+      - name: Dependency vulnerability check (govulncheck)
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          "$(go env GOPATH)/bin/govulncheck" ./...
+
+  # Stage 2: Build Universal (arm64 + amd64) .app & .dmg, verify slices, signature, mount & SHA-256.
+  build-and-verify-dmg:
+    name: Build & Verify Universal DMG
+    needs: verify
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+
+      - name: Build Universal MacSpace.app (arm64 + amd64, macOS 13+)
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' build/darwin/Info.plist)-dev"
           fi
           echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
 
@@ -53,23 +132,76 @@ jobs:
           cp build/darwin/Info.plist build/bin/MacSpace.app/Contents/Info.plist
           cp build/darwin/appicon.icns build/bin/MacSpace.app/Contents/Resources/appicon.icns
           codesign --force --deep --sign - build/bin/MacSpace.app
-          codesign --verify --deep --strict build/bin/MacSpace.app
 
-      - name: Package DMG & SHA-256 checksums
+      - name: Verify app bundle, architectures & signature
+        run: |
+          APP="build/bin/MacSpace.app"
+          BIN="${APP}/Contents/MacOS/MacSpace"
+          ARCHS="$(lipo -archs "${BIN}")"
+          echo "Universal binary arches: ${ARCHS}"
+          echo "${ARCHS}" | grep -q "arm64" || { echo "ERROR: Missing arm64 slice"; exit 1; }
+          echo "${ARCHS}" | grep -q "x86_64" || { echo "ERROR: Missing x86_64 slice"; exit 1; }
+          test -s "${APP}/Contents/Resources/appicon.icns" || { echo "ERROR: Missing appicon.icns"; exit 1; }
+          plutil -lint "${APP}/Contents/Info.plist"
+          codesign --verify --deep --strict "${APP}"
+          file "${BIN}"
+          ls -lh "${BIN}"
+
+      - name: Package DMG, mount-test & verify SHA-256
         run: |
           DMG="build/bin/MacSpace-${VERSION}-universal.dmg"
           STAGE="$(mktemp -d)"
+          MOUNT="$(mktemp -d)"
           cp -R build/bin/MacSpace.app "${STAGE}/MacSpace.app"
           ln -s /Applications "${STAGE}/Applications"
           hdiutil create -volname "MacSpace" -srcfolder "${STAGE}" -ov -format UDZO "${DMG}"
           rm -rf "${STAGE}"
-          cd build/bin && shasum -a 256 "MacSpace-${VERSION}-universal.dmg" > SHA256SUMS.txt
 
-      - name: Upload GitHub Release assets
-        if: startsWith(github.ref, 'refs/tags/')
+          # Mount-test DMG read-only and verify bundled app signature inside the image.
+          hdiutil attach "${DMG}" -mountpoint "${MOUNT}" -nobrowse -readonly
+          codesign --verify --deep --strict "${MOUNT}/MacSpace.app"
+          test -L "${MOUNT}/Applications" || { echo "ERROR: Missing /Applications symlink in DMG"; exit 1; }
+          hdiutil detach "${MOUNT}"
+          rmdir "${MOUNT}"
+
+          (cd build/bin && shasum -a 256 "MacSpace-${VERSION}-universal.dmg" > SHA256SUMS.txt)
+          (cd build/bin && shasum -a 256 -c SHA256SUMS.txt)
+          cat build/bin/SHA256SUMS.txt
+
+      - name: Upload verified build artifacts (retained 14 days)
+        uses: actions/upload-artifact@v4
+        with:
+          name: MacSpace-${{ env.VERSION }}-universal
+          retention-days: 14
+          path: |
+            build/bin/MacSpace-${{ env.VERSION }}-universal.dmg
+            build/bin/SHA256SUMS.txt
+
+  # Stage 3: Publish to GitHub Releases ONLY on v* tags after Stages 1 & 2 succeed.
+  release:
+    name: Publish GitHub Release
+    needs: [verify, build-and-verify-dmg]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: MacSpace-*-universal
+          merge-multiple: true
+          path: release-assets
+
+      - name: Final checksum verification before publish
+        run: |
+          ls -lh release-assets
+          (cd release-assets && shasum -a 256 -c SHA256SUMS.txt)
+
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            build/bin/MacSpace-${{ env.VERSION }}-universal.dmg
-            build/bin/SHA256SUMS.txt
+            release-assets/*.dmg
+            release-assets/SHA256SUMS.txt
           generate_release_notes: true

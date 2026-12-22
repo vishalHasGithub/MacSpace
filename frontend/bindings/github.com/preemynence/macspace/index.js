@@ -8,6 +8,7 @@ export {
 };
 
 export {
+    DevToolCommandResult,
     DevToolsResponse,
     RecommendationsResponse
 } from "./models.js";

@@ -75,6 +75,20 @@ export function ClearScanHistory() {
 }
 
 /**
+ * CreateAppUninstallPlan builds a Trash-first immutable cleanup plan for a user-installed app.
+ * Refuses system apps, MacSpace itself, and currently running applications.
+ * @param {string} appPath
+ * @param {boolean} includeCaches
+ * @param {boolean} dryRun
+ * @returns {$CancellablePromise<models$0.CleanupPlan | null>}
+ */
+export function CreateAppUninstallPlan(appPath, includeCaches, dryRun) {
+    return $Call.ByID(2204512194, appPath, includeCaches, dryRun).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType2($result);
+    }));
+}
+
+/**
  * CreateCleanupPlan builds an immutable plan strictly from server-issued candidate IDs.
  * Arbitrary raw paths from the frontend are NEVER accepted.
  * @param {string[]} candidateIDs
@@ -289,6 +303,19 @@ export function RevealInFinder(path) {
 }
 
 /**
+ * RunDevToolCommand executes ONLY strictly allowlisted, shell-free official maintenance commands
+ * after explicit user confirmation.
+ * @param {string} actionID
+ * @param {boolean} confirmed
+ * @returns {$CancellablePromise<$models.DevToolCommandResult>}
+ */
+export function RunDevToolCommand(actionID, confirmed) {
+    return $Call.ByID(3503267977, actionID, confirmed).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType23($result);
+    }));
+}
+
+/**
  * SaveConfig validates, persists, and returns updated preferences.
  * @param {models$0.AppConfig} cfg
  * @returns {$CancellablePromise<models$0.AppConfig>}
@@ -328,7 +355,7 @@ export function SetExtensionMapping(ext, categoryID) {
  */
 export function StartDuplicateScan(roots, minSizeBytes) {
     return $Call.ByID(167560966, roots, minSizeBytes).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType23($result);
+        return $$createType24($result);
     }));
 }
 
@@ -368,4 +395,5 @@ const $$createType19 = models$0.ScanHistoryRecord.createFrom;
 const $$createType20 = $Create.Array($$createType19);
 const $$createType21 = models$0.TrashInfo.createFrom;
 const $$createType22 = $Create.Array($$createType17);
-const $$createType23 = models$0.DuplicateScanResult.createFrom;
+const $$createType23 = $models.DevToolCommandResult.createFrom;
+const $$createType24 = models$0.DuplicateScanResult.createFrom;

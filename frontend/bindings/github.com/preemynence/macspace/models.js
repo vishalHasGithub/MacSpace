@@ -11,6 +11,58 @@ import { Create as $Create } from "/wails/runtime.js";
 import * as models$0 from "./internal/models/models.js";
 
 /**
+ * DevToolCommandResult reports the output of an allowlisted official developer CLI command.
+ */
+export class DevToolCommandResult {
+    /**
+     * Creates a new DevToolCommandResult instance.
+     * @param {Partial<DevToolCommandResult>} [$$source = {}] - The source object to create the DevToolCommandResult.
+     */
+    constructor($$source = {}) {
+        if (!("actionId" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["actionId"] = "";
+        }
+        if (!("command" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["command"] = "";
+        }
+        if (!("success" in $$source)) {
+            /**
+             * @member
+             * @type {boolean}
+             */
+            this["success"] = false;
+        }
+        if (!("output" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["output"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new DevToolCommandResult instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {DevToolCommandResult}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new DevToolCommandResult(/** @type {Partial<DevToolCommandResult>} */($$parsedSource));
+    }
+}
+
+/**
  * DevToolsResponse bundles detected tools and Android/Flutter project dependency refs.
  */
 export class DevToolsResponse {

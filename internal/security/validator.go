@@ -235,7 +235,7 @@ func (v *Validator) ValidateCleanupCandidate(item models.CleanupCandidate) (stri
 		return "", errors.New("refusing to delete entire allowed root directory")
 	}
 
-	manual := item.Source == "large_file" || item.Source == "duplicate" || item.Source == "download"
+	manual := item.Source == "large_file" || item.Source == "duplicate" || item.Source == "download" || item.Source == "app_uninstall" || item.Source == "developer_tool"
 	if blocked, reason := v.IsProtectedPath(canonTarget, manual); blocked {
 		return "", errors.New(reason)
 	}

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sync"
@@ -58,6 +59,7 @@ type MacSpaceService struct {
 	lastScan       *models.ScanSummary
 	lastDups       *models.DuplicateScanResult
 	lastApps       []models.AppInfo
+	lastDevTools   []models.DevToolInfo
 	candidateIndex map[string]models.CleanupCandidate
 	hasDevTools    bool
 }
@@ -399,6 +401,37 @@ func (s *MacSpaceService) GetDeveloperTools() DevToolsResponse {
 	tools, projects := s.devTools.Detect(projectDirs)
 	s.mu.Lock()
 	s.hasDevTools = len(tools) > 0
+	s.lastDevTools = tools
+	for _, t := range tools {
+		for _, c := range t.Components {
+			if c.Risk == models.RiskProtected || c.InUse {
+				continue
+			}
+			st, err := darwin.LstatFile(c.Path)
+			if err != nil || st.IsSymlink {
+				continue
+			}
+			s.candidateIndex[c.ID] = models.CleanupCandidate{
+				ID:              c.ID,
+				DisplayName:     fmt.Sprintf("%s — %s", t.Name, c.Name),
+				Category:        models.CategoryDeveloperTools,
+				ApplicationName: t.Name,
+				Path:            c.Path,
+				AllowedRoot:     filepath.Dir(c.Path),
+				Source:          "developer_tool",
+				LogicalSize:     c.SizeBytes,
+				AllocatedSize:   c.SizeBytes,
+				FileCount:       1,
+				Risk:            c.Risk,
+				AutoSelectable:  false,
+				Reversible:      true,
+				Regeneration:    c.Note,
+				Explanation:     fmt.Sprintf("Developer component under %s. Review carefully before moving to Trash.", t.RootPath),
+				HandlerID:       "trash_validated_path",
+				Identity:        st.ToIdentity(),
+			}
+		}
+	}
 	s.mu.Unlock()
 	return DevToolsResponse{Tools: tools, Projects: projects}
 }
@@ -646,6 +679,152 @@ func (s *MacSpaceService) ResetDatabase() error {
 		}
 	}
 	return config.Save(cfgPath, config.Default())
+}
+
+// CreateAppUninstallPlan builds a Trash-first immutable cleanup plan for a user-installed app.
+// Refuses system apps, MacSpace itself, and currently running applications.
+func (s *MacSpaceService) CreateAppUninstallPlan(appPath string, includeCaches bool, dryRun bool) (*models.CleanupPlan, error) {
+	s.mu.Lock()
+	var target *models.AppInfo
+	for i := range s.lastApps {
+		if s.lastApps[i].Path == appPath {
+			cp := s.lastApps[i]
+			target = &cp
+			break
+		}
+	}
+	s.mu.Unlock()
+	if target == nil {
+		return nil, errors.New("application not found in current list — please refresh Applications")
+	}
+	if target.BundleID == "com.preemynence.macspace" {
+		return nil, errors.New("MacSpace cannot uninstall itself")
+	}
+	running := darwin.RunningBundleIDs()
+	if target.BundleID != "" && running[lowerStr(target.BundleID)] {
+		return nil, fmt.Errorf("%s is currently running — quit it before uninstalling", target.Name)
+	}
+	userApps := filepath.Join(s.homeDir, "Applications")
+	parent := filepath.Dir(target.Path)
+	if parent != "/Applications" && parent != userApps {
+		return nil, errors.New("only apps directly inside /Applications or ~/Applications can be uninstalled")
+	}
+	st, err := darwin.LstatFile(target.Path)
+	if err != nil || !st.IsDir || st.IsSymlink {
+		return nil, errors.New("could not verify application bundle identity")
+	}
+
+	items := []models.CleanupCandidate{
+		{
+			ID:              makeID("app", target.Path),
+			DisplayName:     fmt.Sprintf("%s.app (%s)", target.Name, target.Version),
+			Category:        models.CategoryApplications,
+			ApplicationName: target.Name,
+			Path:            target.Path,
+			AllowedRoot:     parent,
+			Source:          "app_uninstall",
+			LogicalSize:     target.BundleSize,
+			AllocatedSize:   target.BundleSize,
+			FileCount:       1,
+			Risk:            models.RiskReviewRequired,
+			AutoSelectable:  false,
+			Reversible:      true,
+			Regeneration:    "Moving to Trash keeps the app recoverable until Trash is emptied.",
+			Explanation:     "Removes the application bundle only. Shared dependencies and Application Support user data are not deleted automatically.",
+			HandlerID:       "trash_validated_path",
+			Identity:        st.ToIdentity(),
+		},
+	}
+
+	if includeCaches {
+		for _, cp := range target.CachePaths {
+			cst, err := darwin.LstatFile(cp)
+			if err != nil || cst.IsSymlink {
+				continue
+			}
+			items = append(items, models.CleanupCandidate{
+				ID:              makeID("appcache", cp),
+				DisplayName:     fmt.Sprintf("%s Cache", target.Name),
+				Category:        models.CategoryAppCaches,
+				ApplicationName: target.Name,
+				Path:            cp,
+				AllowedRoot:     filepath.Dir(cp),
+				Source:          "app_uninstall",
+				LogicalSize:     target.CacheSize,
+				AllocatedSize:   target.CacheSize,
+				FileCount:       1,
+				Risk:            models.RiskLow,
+				AutoSelectable:  false,
+				Reversible:      true,
+				Regeneration:    "App cache is removed cleanly alongside the app.",
+				Explanation:     "Recognized app cache folder under ~/Library/Caches only. Support data and preferences remain untouched.",
+				HandlerID:       "trash_validated_path",
+				Identity:        cst.ToIdentity(),
+			})
+		}
+	}
+
+	return s.executor.CreatePlan(items, dryRun, false)
+}
+
+// DevToolCommandResult reports the output of an allowlisted official developer CLI command.
+type DevToolCommandResult struct {
+	ActionID string `json:"actionId"`
+	Command  string `json:"command"`
+	Success  bool   `json:"success"`
+	Output   string `json:"output"`
+}
+
+// RunDevToolCommand executes ONLY strictly allowlisted, shell-free official maintenance commands
+// after explicit user confirmation.
+func (s *MacSpaceService) RunDevToolCommand(actionID string, confirmed bool) (DevToolCommandResult, error) {
+	if !confirmed {
+		return DevToolCommandResult{}, errors.New("explicit user confirmation is required")
+	}
+	var bin string
+	var args []string
+	var label string
+
+	switch actionID {
+	case "brew_cleanup":
+		bin, args, label = "brew", []string{"cleanup", "--prune=all"}, "brew cleanup --prune=all"
+	case "simctl_delete_unavailable":
+		bin, args, label = "/usr/bin/xcrun", []string{"simctl", "delete", "unavailable"}, "xcrun simctl delete unavailable"
+	case "go_clean_modcache":
+		bin, args, label = "go", []string{"clean", "-modcache"}, "go clean -modcache"
+	default:
+		return DevToolCommandResult{}, fmt.Errorf("unsupported or disallowed action %q", actionID)
+	}
+
+	exe, err := exec.LookPath(bin)
+	if err != nil {
+		return DevToolCommandResult{ActionID: actionID, Command: label, Success: false, Output: "Tool not found on PATH."}, err
+	}
+	cmd := exec.Command(exe, args...)
+	out, err := cmd.CombinedOutput()
+	res := DevToolCommandResult{
+		ActionID: actionID,
+		Command:  label,
+		Success:  err == nil,
+		Output:   string(out),
+	}
+	if err != nil && res.Output == "" {
+		res.Output = err.Error()
+	}
+	if len(res.Output) > 4000 {
+		res.Output = res.Output[:4000] + "\n…(truncated)"
+	}
+	return res, nil
+}
+
+func lowerStr(s string) string {
+	b := []byte(s)
+	for i := range b {
+		if b[i] >= 'A' && b[i] <= 'Z' {
+			b[i] += 32
+		}
+	}
+	return string(b)
 }
 
 // GetCategoryConfig returns the merged built-in + user-configurable categories and extension map.

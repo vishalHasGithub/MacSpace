@@ -53,4 +53,5 @@ At the end of each phase:
 3. Report **actual** test and build outputs — never fabricate results, screenshots, or benchmarks.
 4. List implemented features, modified files, known limitations, and unresolved security concerns.
 5. Update `docs/PROGRESS.md`.
-6. Stop and wait for user approval before starting the next phase.
+6. When committing, use signed commits (`git commit -S`) whenever a signing key is configured locally, and keep `CONTRIBUTORS.md` updated for any new public committers.
+7. Stop and wait for user approval before starting the next phase.

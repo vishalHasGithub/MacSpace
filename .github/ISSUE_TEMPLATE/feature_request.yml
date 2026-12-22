@@ -1,0 +1,34 @@
+name: Feature or Category Request
+description: Suggest a new feature, file category, extension mapping, or cleanup rule.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - File category / extension mapping
+        - Safe cleanup rule
+        - UI / Visualization / Storyline
+        - Scanner / APFS accuracy
+        - Developer Tools
+        - Documentation / Other
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Proposal
+      description: Describe the feature, extension(s), or improvement and who it helps.
+    validations:
+      required: true
+  - type: checkboxes
+    id: alignment
+    attributes:
+      label: MacSpace Principles
+      options:
+        - label: Works 100% offline with zero paid APIs, telemetry, or cloud infrastructure
+          required: true
+        - label: Preserves user data safety and Trash-first behavior
+          required: true

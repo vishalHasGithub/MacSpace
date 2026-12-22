@@ -14,7 +14,7 @@ import (
 const (
 	AppName    = "MacSpace"
 	AppTagline = "Understand. Review. Reclaim."
-	AppVersion = "1.0.0"
+	AppVersion = "1.0.1"
 
 	DefaultLargeFileBytes = 100 * 1024 * 1024 // 100 MB
 	DefaultDuplicateBytes = 1 * 1024 * 1024   // 1 MB

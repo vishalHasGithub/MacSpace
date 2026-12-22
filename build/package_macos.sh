@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-VERSION="1.0.0"
+VERSION="1.0.1"
 APP_NAME="MacSpace"
 OUT_DIR="build/bin"
 APP_DIR="${OUT_DIR}/${APP_NAME}.app"

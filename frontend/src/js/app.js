@@ -38,7 +38,8 @@ const state = {
   newCatLabel: "",
   newCatColor: "#0a84ff",
   largeFilter: { minBytes: 100 * 1000 * 1000, sort: "size", cat: "all", query: "" },
-  downloadFilter: { kind: "all", minAge: 0, query: "" },
+  downloadFilter: { kind: "all", minAge: 0, query: "", onlyDupes: false },
+  expandedCleanupId: null,
   appQuery: "",
   explorerQuery: "",
 };
@@ -1242,10 +1243,11 @@ function renderApplications() {
       el("th", { class: "num", text: "Bundle" }),
       el("th", { class: "num", text: "Cache" }),
       el("th", { class: "num", text: "Support" }),
-      el("th", { text: "" }),
+      el("th", { text: "Actions" }),
     ])),
-    el("tbody", {}, apps.map((a) =>
-      el("tr", {}, [
+    el("tbody", {}, apps.map((a) => {
+      const canUninstall = a.bundleId !== "com.preemynence.macspace" && (a.path.startsWith("/Applications/") || a.path.includes("/Applications/"));
+      return el("tr", {}, [
         el("td", {}, [
           el("div", { class: "row", style: "gap:6px" }, [
             el("strong", { text: a.name }),
@@ -1258,9 +1260,18 @@ function renderApplications() {
         el("td", { class: "num mono", text: fmtBytes(a.bundleSize) }),
         el("td", { class: "num mono", text: fmtBytes(a.cacheSize) }),
         el("td", { class: "num mono", text: fmtBytes(a.supportSize) }),
-        el("td", {}, el("button", { class: "btn btn-secondary btn-sm", text: "Reveal", onclick: () => reveal(a.path) })),
-      ])
-    )),
+        el("td", {}, el("div", { class: "row", style: "gap:6px;flex-wrap:nowrap" }, [
+          el("button", { class: "btn btn-secondary btn-sm", text: "Reveal", onclick: () => reveal(a.path) }),
+          canUninstall ? el("button", {
+            class: "btn btn-danger-ghost btn-sm",
+            disabled: a.isRunning,
+            title: a.isRunning ? "Quit this application before uninstalling" : "Move app bundle to macOS Trash (with review & dry-run option)",
+            text: "Uninstall…",
+            onclick: () => openUninstallModal(a),
+          }) : null,
+        ])),
+      ]);
+    })),
   ]);
   wrap.appendChild(el("div", { class: "card table-wrap" }, apps.length ? table : el("div", { class: "empty-state", text: "No applications loaded." })));
   return wrap;
@@ -1286,6 +1297,10 @@ function renderDownloads() {
       el("select", { class: "select", onchange: (e) => { f.minAge = Number(e.target.value); render(); } }, [
         [0, "Any Age"], [30, "≥ 30 days"], [90, "≥ 90 days"], [180, "≥ 180 days"],
       ].map(([v, l]) => el("option", { value: v, text: l, selected: f.minAge === v }))),
+      el("label", { class: "row", style: "gap:5px;font-size:12px" }, [
+        el("input", { type: "checkbox", checked: f.onlyDupes, onchange: (e) => { f.onlyDupes = e.target.checked; render(); } }),
+        el("span", { text: "Duplicate installers only" }),
+      ]),
     ]),
     el("button", {
       class: "btn btn-primary btn-sm",
@@ -1304,6 +1319,7 @@ function renderDownloads() {
   const rows = (s.downloads || []).filter((d) =>
     (f.kind === "all" || d.kind === f.kind) &&
     d.ageDays >= f.minAge &&
+    (!f.onlyDupes || d.isDuplicateGroup) &&
     (!q || d.name.toLowerCase().includes(q))
   );
   const table = el("table", {}, [
@@ -1324,6 +1340,7 @@ function renderDownloads() {
         })),
         el("td", {}, [
           el("span", { text: d.name }),
+          d.isDuplicateGroup ? el("span", { class: "badge badge-review", style: "margin-left:6px", title: "Another installer/archive in Downloads has the exact same kind and on-disk size.", text: "Duplicate?" }) : null,
           sparse ? el("span", { class: "badge badge-neutral", style: "margin-left:6px", title: `Logical: ${fmtBytes(d.logicalSize)}`, text: "Sparse" }) : null,
         ]),
         el("td", {}, el("span", { class: "badge badge-neutral", text: d.kind })),
@@ -1367,8 +1384,15 @@ function renderDevTools() {
   const wrap = el("div", { class: "stack" });
   if (!state.devTools) return el("div", { class: "card empty-state", text: "Detecting developer tools…" });
   wrap.appendChild(el("div", { class: "toolbar" }, [
-    el("span", { class: "muted", text: "Prefer official CLI commands (sdkmanager, simctl, brew cleanup) over direct deletion. Docker volumes are always protected." }),
-    el("button", { class: "btn btn-secondary btn-sm", text: "Rescan", onclick: async () => { showLoaderInContent("Rescanning developer tools…", "Checking SDKs, NDKs, caches, and project references."); await loadDevTools(); render(); } }),
+    el("div", { class: "row" }, [
+      el("span", { class: "muted", text: "Docker volumes and active Android NDKs are always protected." }),
+    ]),
+    el("div", { class: "row" }, [
+      el("button", { class: "btn btn-secondary btn-sm", text: "brew cleanup", onclick: () => confirmDevToolCmd("brew_cleanup", "brew cleanup --prune=all", "Removes old Homebrew cached downloads and obsolete versions. Installed formulas remain intact.") }),
+      el("button", { class: "btn btn-secondary btn-sm", text: "Clean Simulators", onclick: () => confirmDevToolCmd("simctl_delete_unavailable", "xcrun simctl delete unavailable", "Removes unavailable/obsolete Xcode simulator runtimes.") }),
+      el("button", { class: "btn btn-secondary btn-sm", text: "go clean -modcache", onclick: () => confirmDevToolCmd("go_clean_modcache", "go clean -modcache", "Deletes downloaded Go module cache. Modules re-download automatically on next build.") }),
+      el("button", { class: "btn btn-secondary btn-sm", text: "Rescan", onclick: async () => { showLoaderInContent("Rescanning developer tools…", "Checking SDKs, NDKs, caches, and project references."); await loadDevTools(); render(); } }),
+    ]),
   ]));
 
   for (const tool of state.devTools.tools || []) {
@@ -1386,7 +1410,14 @@ function renderDevTools() {
             el("td", {}, riskBadge(c.risk)),
             el("td", { class: "num mono", text: fmtBytes(c.sizeBytes) }),
             el("td", { class: "tiny muted", text: c.note || "" }),
-            el("td", {}, el("button", { class: "btn btn-secondary btn-sm", text: "Reveal", onclick: () => reveal(c.path) })),
+            el("td", {}, el("div", { class: "row", style: "gap:6px;flex-wrap:nowrap" }, [
+              el("button", { class: "btn btn-secondary btn-sm", text: "Reveal", onclick: () => reveal(c.path) }),
+              c.risk !== "PROTECTED" && !c.inUse ? el("button", {
+                class: "btn btn-danger-ghost btn-sm",
+                text: "Review…",
+                onclick: () => openCleanupReview([c.id], tool.name),
+              }) : null,
+            ])),
           ])
         )),
       ]),
@@ -1422,6 +1453,9 @@ function renderHistory() {
     ]),
     createTrendChart(state.scanHistory, 160),
   ]));
+  if (state.scanHistory.length >= 2) {
+    wrap.appendChild(renderScanDiffCard(state.scanHistory[0], state.scanHistory[1]));
+  }
   wrap.appendChild(el("div", { class: "card" }, [
     el("div", { class: "card-header" }, [
       el("h3", { class: "card-title", text: "Scan History" }),
@@ -1451,16 +1485,38 @@ function renderHistory() {
     state.cleanupHistory.length === 0
       ? el("div", { class: "empty-state", text: "No cleanup runs recorded yet." })
       : el("table", {}, [
-        el("thead", {}, el("tr", {}, [el("th", { text: "Date" }), el("th", { text: "Mode" }), el("th", { class: "num", text: "Succeeded" }), el("th", { class: "num", text: "Failed" }), el("th", { class: "num", text: "Est. Size" })])),
-        el("tbody", {}, state.cleanupHistory.map((h) =>
-          el("tr", {}, [
+        el("thead", {}, el("tr", {}, [el("th", { text: "Date" }), el("th", { text: "Mode" }), el("th", { class: "num", text: "Succeeded" }), el("th", { class: "num", text: "Failed" }), el("th", { class: "num", text: "Est. Size" }), el("th", { text: "" })])),
+        el("tbody", {}, state.cleanupHistory.flatMap((h) => {
+          const open = state.expandedCleanupId === h.id;
+          const rows = [el("tr", {}, [
             el("td", { text: fmtDate(h.executedAt) }),
             el("td", {}, el("span", { class: h.dryRun ? "badge badge-neutral" : h.permanentDelete ? "badge badge-protected" : "badge badge-low", text: h.dryRun ? "Dry Run" : h.permanentDelete ? "Permanent" : "Trash" })),
             el("td", { class: "num", text: fmtNum(h.succeededCount) }),
             el("td", { class: "num", text: fmtNum(h.failedCount) }),
             el("td", { class: "num mono", text: fmtBytes(h.estimatedBytes) }),
-          ])
-        )),
+            el("td", { style: "text-align:right" }, (h.outcomes || []).length > 0 ? el("button", {
+              class: "btn btn-secondary btn-sm",
+              text: open ? "Hide" : `Details (${h.outcomes.length})`,
+              onclick: () => { state.expandedCleanupId = open ? null : h.id; render(); },
+            }) : null),
+          ])];
+          if (open && (h.outcomes || []).length > 0) {
+            rows.push(el("tr", {}, el("td", { colspan: "6", style: "background:var(--bg-subtle);padding:10px 14px" }, [
+              el("table", {}, [
+                el("thead", {}, el("tr", {}, [el("th", { text: "Item" }), el("th", { text: "Status" }), el("th", { text: "Method" }), el("th", { text: "Detail" })])),
+                el("tbody", {}, h.outcomes.map((o) =>
+                  el("tr", {}, [
+                    el("td", {}, [el("div", { text: o.displayName }), el("div", { class: "tiny mono", text: o.path })]),
+                    el("td", {}, el("span", { class: o.status === "succeeded" || o.status === "dry_run_ok" ? "badge badge-low" : o.status === "skipped" ? "badge badge-review" : "badge badge-protected", text: o.status })),
+                    el("td", { class: "tiny muted", text: o.method }),
+                    el("td", { class: "tiny muted", text: o.message || "" }),
+                  ])
+                )),
+              ]),
+            ])));
+          }
+          return rows;
+        })),
       ]),
   ]));
   return wrap;
@@ -1500,6 +1556,8 @@ function renderSettings() {
       el("h3", { class: "card-title", text: "Security Guardrails (Always Enabled)" }),
       el("p", { class: "muted", text: "Protected system paths, credentials, symlink escape prevention, mount-boundary checks, TOCTOU identity revalidation, immutable cleanup plans, and confirmation dialogs cannot be disabled." }),
     ]),
+    renderPathListCard("Excluded Directories", "Folders skipped during Quick Scan, Deep Scan, and Duplicate Scans.", cfg.excludedPaths || [], async (next) => save({ excludedPaths: next })),
+    renderPathListCard("Project Scan Directories", "Folders inspected by Developer Tools to resolve Android/Flutter NDK dependencies.", cfg.projectScanDirs || [], async (next) => save({ projectScanDirs: next })),
     renderCategoryConfigCard(),
     el("div", { class: "card" }, [
       el("h3", { class: "card-title", text: "Privacy & Local Data" }),
@@ -1683,6 +1741,163 @@ function renderCategoryConfigCard() {
   card.appendChild(el("div", { class: "table-wrap", style: "max-height:260px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;" }, table));
   card.appendChild(el("div", { class: "tiny mono", text: `Overrides file: ${cc.configPath || "categories.json"} · Showing ${shown.length} of ${entries.length} extensions (${Object.keys(overrides).length} customized)` }));
   return card;
+}
+
+function openUninstallModal(app) {
+  let includeCaches = false;
+  let dryRun = true;
+
+  const rebuild = () => {
+    const est = app.bundleSize + (includeCaches ? (app.cacheSize || 0) : 0);
+    const body = el("div", { class: "stack" }, [
+      el("div", { class: "callout callout-info" }, [
+        el("strong", { text: `${app.name} (${app.version || "—"}) · Est. ${fmtBytes(est)}. ` }),
+        "Moves the app bundle to macOS Trash (recoverable until emptied). Shared dependencies and Application Support user data are never removed automatically.",
+      ]),
+      el("div", { class: "tiny mono", text: app.path }),
+      (app.cachePaths || []).length > 0 ? el("label", { class: "row" }, [
+        el("input", {
+          type: "checkbox",
+          checked: includeCaches,
+          onchange: (e) => { includeCaches = e.target.checked; rebuild(); },
+        }),
+        el("span", { text: `Also move recognized cache folder(s) to Trash (${fmtBytes(app.cacheSize)})` }),
+      ]) : null,
+      el("label", { class: "row" }, [
+        el("input", {
+          type: "checkbox",
+          checked: dryRun,
+          onchange: (e) => { dryRun = e.target.checked; rebuild(); },
+        }),
+        el("span", { text: "Dry run only (validate without moving any files)" }),
+      ]),
+    ]);
+    openModal(`Uninstall ${app.name}`, body, [
+      el("button", { class: "btn btn-secondary", text: "Cancel", onclick: closeModal }),
+      el("button", {
+        class: dryRun ? "btn btn-primary" : "btn btn-danger",
+        text: dryRun ? "Run Dry Run" : "Move App to Trash",
+        onclick: async () => {
+          try {
+            const plan = await API.CreateAppUninstallPlan(app.path, includeCaches, dryRun);
+            const res = await API.ExecuteCleanupPlan(plan.planId, true, false);
+            state.cleanupHistory = (await API.GetCleanupHistory()) || [];
+            showCleanupOutcome(res);
+            if (!dryRun) {
+              await loadApplications();
+              render();
+            }
+          } catch (err) {
+            toast("Uninstall failed: " + (err?.message || err), "err");
+            closeModal();
+          }
+        },
+      }),
+    ]);
+  };
+  rebuild();
+}
+
+function confirmDevToolCmd(actionId, cmdLabel, description) {
+  const body = el("div", { class: "stack" }, [
+    el("div", { class: "callout callout-warn" }, [
+      el("strong", { text: "Official CLI maintenance command. " }),
+      description,
+    ]),
+    el("div", { class: "card mono", style: "padding:10px 12px;background:var(--bg-subtle)", text: cmdLabel }),
+    el("div", { class: "tiny muted", text: "This command runs directly without a shell and is irreversible for deleted cache files (packages/modules can be re-downloaded)." }),
+  ]);
+  const runBtn = el("button", {
+    class: "btn btn-primary",
+    text: "Run Command",
+    onclick: async () => {
+      runBtn.disabled = true;
+      runBtn.textContent = "Running…";
+      try {
+        const res = await API.RunDevToolCommand(actionId, true);
+        const outBody = el("div", { class: "stack" }, [
+          el("div", { class: res.success ? "callout callout-info" : "callout callout-danger", text: `${res.command} — ${res.success ? "completed successfully" : "reported an error"}` }),
+          el("pre", { class: "mono", style: "white-space:pre-wrap;max-height:260px;overflow-y:auto;background:var(--bg-subtle);padding:10px;border-radius:8px;margin:0", text: res.output || "(no output)" }),
+        ]);
+        openModal("Command Output", outBody, [el("button", { class: "btn btn-primary", text: "Done", onclick: async () => { closeModal(); await loadDevTools(); render(); } })]);
+      } catch (err) {
+        toast("Command failed: " + (err?.message || err), "err");
+        closeModal();
+      }
+    },
+  });
+  openModal("Confirm Developer Maintenance", body, [
+    el("button", { class: "btn btn-secondary", text: "Cancel", onclick: closeModal }),
+    runBtn,
+  ]);
+}
+
+function renderScanDiffCard(latest, prev) {
+  const keys = new Set([...Object.keys(latest.categoryTotals || {}), ...Object.keys(prev.categoryTotals || {})]);
+  const catLabel = Object.fromEntries((state.catConfig?.categories || []).map((c) => [c.id, c.label]));
+  const deltas = [];
+  for (const k of keys) {
+    const cur = latest.categoryTotals?.[k] || 0;
+    const old = prev.categoryTotals?.[k] || 0;
+    const diff = cur - old;
+    if (Math.abs(diff) >= 1024 * 1024) {
+      deltas.push({ id: k, label: catLabel[k] || k, cur, old, diff });
+    }
+  }
+  deltas.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
+  const totalDiff = (latest.allocatedBytes || 0) - (prev.allocatedBytes || 0);
+
+  return el("div", { class: "card" }, [
+    el("div", { class: "card-header" }, [
+      el("h3", { class: "card-title", text: "Scan Comparison (Latest vs Previous)" }),
+      el("span", {
+        class: totalDiff > 0 ? "badge badge-review" : totalDiff < 0 ? "badge badge-low" : "badge badge-neutral",
+        text: `${totalDiff > 0 ? "+" : ""}${fmtBytes(totalDiff)} net change`,
+      }),
+    ]),
+    deltas.length === 0
+      ? el("div", { class: "tiny muted", text: "No category changed by more than 1 MB between the last two scans." })
+      : el("table", {}, [
+        el("thead", {}, el("tr", {}, [el("th", { text: "Category" }), el("th", { class: "num", text: "Previous" }), el("th", { class: "num", text: "Latest" }), el("th", { class: "num", text: "Change" })])),
+        el("tbody", {}, deltas.slice(0, 10).map((d) =>
+          el("tr", {}, [
+            el("td", {}, el("span", { class: "row", style: "gap:7px" }, [el("span", { class: "legend-swatch", style: `background:${catColor(d.id)}` }), d.label])),
+            el("td", { class: "num mono muted", text: fmtBytes(d.old) }),
+            el("td", { class: "num mono", text: fmtBytes(d.cur) }),
+            el("td", { class: "num" }, el("span", { class: d.diff > 0 ? "badge badge-review" : "badge badge-low", text: `${d.diff > 0 ? "+" : "-"}${fmtBytes(Math.abs(d.diff))}` })),
+          ])
+        )),
+      ]),
+  ]);
+}
+
+function renderPathListCard(title, desc, list, onChange) {
+  return el("div", { class: "card stack" }, [
+    el("div", { class: "card-header", style: "margin-bottom:0" }, [
+      el("div", {}, [el("h3", { class: "card-title", text: title }), el("div", { class: "tiny muted", text: desc })]),
+      el("button", {
+        class: "btn btn-secondary btn-sm",
+        text: "Add Folder…",
+        onclick: async () => {
+          try {
+            const dir = await API.SelectDirectory(`Select folder for ${title}`);
+            if (!dir || list.includes(dir)) return;
+            await onChange([...list, dir]);
+          } catch (err) {
+            toast(err?.message || String(err), "err");
+          }
+        },
+      }),
+    ]),
+    list.length === 0
+      ? el("div", { class: "tiny muted", text: "No folders configured." })
+      : el("ul", { class: "list-plain" }, list.map((p) =>
+        el("li", {}, [
+          el("span", { class: "mono tiny", style: "word-break:break-all", text: p }),
+          el("button", { class: "btn btn-secondary btn-sm", text: "Remove", onclick: () => onChange(list.filter((x) => x !== p)) }),
+        ])
+      )),
+  ]);
 }
 
 function settingRow(label, desc, control) {

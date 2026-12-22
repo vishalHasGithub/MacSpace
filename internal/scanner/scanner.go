@@ -550,6 +550,21 @@ func (s *Scanner) Scan(ctx context.Context, opts models.ScanOptions, onProgress 
 		return downloads[i].AllocatedSize > downloads[j].AllocatedSize
 	})
 
+	// Flag likely duplicate downloads/installers sharing the same non-trivial size and kind.
+	dlSizeCounts := make(map[string]int)
+	for _, d := range downloads {
+		if d.AllocatedSize > 0 && (d.Kind == "dmg" || d.Kind == "pkg" || d.Kind == "zip" || d.Kind == "tar" || d.Kind == "app_bundle") {
+			key := fmt.Sprintf("%s:%d", d.Kind, d.AllocatedSize)
+			dlSizeCounts[key]++
+		}
+	}
+	for i := range downloads {
+		key := fmt.Sprintf("%s:%d", downloads[i].Kind, downloads[i].AllocatedSize)
+		if dlSizeCounts[key] > 1 {
+			downloads[i].IsDuplicateGroup = true
+		}
+	}
+
 	completed := time.Now()
 	summary := models.ScanSummary{
 		ScanID:          scanID,

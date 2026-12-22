@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-VERSION="1.0.1"
+VERSION="1.0.2"
 APP_NAME="MacSpace"
 OUT_DIR="build/bin"
 APP_DIR="${OUT_DIR}/${APP_NAME}.app"
@@ -44,7 +44,11 @@ STAGE_DIR="$(mktemp -d)"
 trap 'rm -rf "${STAGE_DIR}"' EXIT
 cp -R "${APP_DIR}" "${STAGE_DIR}/${APP_NAME}.app"
 ln -s /Applications "${STAGE_DIR}/Applications"
-hdiutil create -volname "${APP_NAME}" -srcfolder "${STAGE_DIR}" -ov -format UDZO "${DMG_PATH}" >/dev/null
+if command -v diskutil >/dev/null 2>&1 && diskutil image create from --help >/dev/null 2>&1; then
+  diskutil image create from --volumeName "${APP_NAME}" --format UDZO "${STAGE_DIR}" "${DMG_PATH}" >/dev/null
+else
+  hdiutil create -volname "${APP_NAME}" -srcfolder "${STAGE_DIR}" -ov -format UDZO "${DMG_PATH}" >/dev/null
+fi
 
 echo "5) Generating SHA-256 checksum..."
 (cd "${OUT_DIR}" && shasum -a 256 "${APP_NAME}-${VERSION}-arm64.dmg" > SHA256SUMS.txt)

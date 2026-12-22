@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "id": "ru.keepcoder.telegram.cache",
+  "version": "1.0.0",
+  "display_name": "Telegram Cache",
+  "description": "Temporary cache files stored by Telegram Desktop.",
+  "category": "application_caches",
+  "application": {
+    "name": "Telegram",
+    "bundle_ids": ["ru.keepcoder.Telegram"],
+    "running_check": "warn_and_skip"
+  },
+  "supported_macos": { "min": "13.0", "max": "" },
+  "allowed_roots": ["$HOME/Library/Caches/ru.keepcoder.Telegram"],
+  "excluded_paths": ["$HOME/Library/Application Support/Telegram Desktop"],
+  "match": {
+    "relative_globs": ["*"],
+    "min_age_hours": 0,
+    "entry_types": ["file", "directory"],
+    "exclude_symlinks": true,
+    "exclude_cloud_placeholders": true
+  },
+  "risk": "REVIEW_REQUIRED",
+  "dependencies": { "check_id": "none" },
+  "cleanup": {
+    "handler_id": "trash_validated_path",
+    "strategy": "move_to_trash",
+    "reversible": true,
+    "requires_confirmation": true,
+    "auto_selectable": false
+  },
+  "regeneration": "Cached media can be re-downloaded from Telegram when reopened.",
+  "user_explanation": "Marked Review Required. Messaging databases and user downloads are never touched."
+}

@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "id": "net.whatsapp.whatsapp.cache",
+  "version": "1.0.0",
+  "display_name": "WhatsApp Cache",
+  "description": "Temporary cache files stored by WhatsApp Desktop.",
+  "category": "application_caches",
+  "application": {
+    "name": "WhatsApp",
+    "bundle_ids": ["net.whatsapp.WhatsApp"],
+    "running_check": "warn_and_skip"
+  },
+  "supported_macos": { "min": "13.0", "max": "" },
+  "allowed_roots": ["$HOME/Library/Caches/net.whatsapp.WhatsApp"],
+  "excluded_paths": ["$HOME/Library/Application Support/WhatsApp"],
+  "match": {
+    "relative_globs": ["*"],
+    "min_age_hours": 0,
+    "entry_types": ["file", "directory"],
+    "exclude_symlinks": true,
+    "exclude_cloud_placeholders": true
+  },
+  "risk": "REVIEW_REQUIRED",
+  "dependencies": { "check_id": "none" },
+  "cleanup": {
+    "handler_id": "trash_validated_path",
+    "strategy": "move_to_trash",
+    "reversible": true,
+    "requires_confirmation": true,
+    "auto_selectable": false
+  },
+  "regeneration": "Temporary media previews are regenerated when reopened if still available.",
+  "user_explanation": "Marked Review Required out of caution for messaging apps. Chat databases and downloaded media inside Application Support or Group Containers are never touched."
+}

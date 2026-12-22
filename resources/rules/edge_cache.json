@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "id": "com.microsoft.edge.cache",
+  "version": "1.0.0",
+  "display_name": "Microsoft Edge Cache",
+  "description": "Temporary web and media cache stored by Microsoft Edge.",
+  "category": "application_caches",
+  "application": {
+    "name": "Microsoft Edge",
+    "bundle_ids": ["com.microsoft.edgemac"],
+    "running_check": "warn_and_skip"
+  },
+  "supported_macos": { "min": "13.0", "max": "" },
+  "allowed_roots": ["$HOME/Library/Caches/Microsoft Edge"],
+  "excluded_paths": ["$HOME/Library/Application Support/Microsoft Edge"],
+  "match": {
+    "relative_globs": ["*"],
+    "min_age_hours": 0,
+    "entry_types": ["file", "directory"],
+    "exclude_symlinks": true,
+    "exclude_cloud_placeholders": true
+  },
+  "risk": "LOW_RISK",
+  "dependencies": { "check_id": "none" },
+  "cleanup": {
+    "handler_id": "trash_validated_path",
+    "strategy": "move_to_trash",
+    "reversible": true,
+    "requires_confirmation": true,
+    "auto_selectable": true
+  },
+  "regeneration": "Edge recreates cache data automatically during browsing.",
+  "user_explanation": "Removes temporary cache files only. Edge bookmarks, passwords, cookies, history, and extensions remain untouched."
+}

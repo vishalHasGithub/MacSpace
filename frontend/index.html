@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="system">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none';">
+  <title>MacSpace — Understand. Review. Reclaim.</title>
+  <link rel="stylesheet" href="src/css/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar" aria-label="Primary Navigation">
+      <div class="titlebar-drag">
+        <div class="brand">
+          <span class="brand-icon" id="brand-icon"></span>
+          <div class="brand-text">
+            <span class="brand-name">MacSpace</span>
+            <span class="brand-tagline">Understand. Review. Reclaim.</span>
+          </div>
+        </div>
+      </div>
+
+      <nav class="nav-list" id="nav-list" role="tablist" aria-orientation="vertical">
+        <div class="nav-section-label">Dashboard</div>
+        <button class="nav-item active" data-page="overview" role="tab" aria-selected="true">
+          <span class="nav-icon" data-icon="overview"></span><span>Overview</span>
+        </button>
+        <button class="nav-item" data-page="smart-scan" role="tab" aria-selected="false">
+          <span class="nav-icon" data-icon="sparkles"></span><span>Smart Scan</span>
+        </button>
+
+        <div class="nav-section-label">Explore</div>
+        <button class="nav-item" data-page="explorer" role="tab" aria-selected="false">
+          <span class="nav-icon" data-icon="folder"></span><span>Storage Explorer</span>
+        </button>
+        <button class="nav-item" data-page="large-files" role="tab" aria-selected="false">
+          <span class="nav-icon" data-icon="file-large"></span><span>Large Files</span>
+        </button>
+        <button class="nav-item" data-page="duplicates" role="tab" aria-selected="false">
+          <span class="nav-icon" data-icon="copy"></span><span>Duplicate Files</span>
+        </button>
+        <button class="nav-item" data-page="applications" role="tab" aria-selected="false">
+          <span class="nav-icon" data-icon="apps"></span><span>Applications</span>
+        </button>
+        <button class="nav-item" data-page="downloads" role="tab" aria-selected="false">
+          <span class="nav-icon" data-icon="download"></span><span>Downloads</span>
+        </button>
+        <button class="nav-item" data-page="trash" role="tab" aria-selected="false">
+          <span class="nav-icon" data-icon="trash"></span><span>Trash</span>
+        </button>
+
+        <button class="nav-item hidden" data-page="dev-tools" id="nav-dev-tools" role="tab" aria-selected="false">
+          <span class="nav-icon" data-icon="code"></span><span>Developer Tools</span>
+        </button>
+
+        <div class="nav-section-label">System</div>
+        <button class="nav-item" data-page="history" role="tab" aria-selected="false">
+          <span class="nav-icon" data-icon="clock"></span><span>Cleanup History</span>
+        </button>
+        <button class="nav-item" data-page="settings" role="tab" aria-selected="false">
+          <span class="nav-icon" data-icon="settings"></span><span>Settings</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <span class="offline-pill"><span class="dot"></span>100% Offline &amp; Local</span>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="main-area">
+      <header class="topbar titlebar-drag">
+        <div class="topbar-title-wrap">
+          <h1 class="page-title" id="page-title">Overview</h1>
+          <span class="page-subtitle" id="page-subtitle">Your Mac storage at a glance</span>
+        </div>
+        <div class="topbar-actions no-drag" id="topbar-actions">
+          <button class="btn btn-secondary btn-icon-square" id="btn-theme-toggle" title="Cycle theme (System / Light / Dark)" aria-label="Cycle theme"></button>
+          <button class="btn btn-secondary" id="btn-custom-scan">Scan Folder…</button>
+          <button class="btn btn-secondary" id="btn-deep-scan">Deep Scan</button>
+          <button class="btn btn-primary" id="btn-quick-scan">Quick Scan</button>
+        </div>
+      </header>
+
+      <!-- Live Scan Banner -->
+      <div class="scan-banner hidden" id="scan-banner" role="status" aria-live="polite">
+        <div class="scan-banner-top">
+          <div class="scan-banner-info">
+            <span class="spinner" aria-hidden="true"></span>
+            <strong id="scan-phase">Scanning storage…</strong>
+            <span class="muted" id="scan-stats">0 files · 0 folders</span>
+          </div>
+          <button class="btn btn-danger-ghost btn-sm" id="btn-cancel-scan">Cancel</button>
+        </div>
+        <div class="scan-banner-path" id="scan-current-path"></div>
+        <div class="progress-track"><div class="progress-indeterminate"></div></div>
+      </div>
+
+      <!-- View Container -->
+      <div class="content-scroll" id="content"></div>
+    </main>
+  </div>
+
+  <!-- Review & Confirm Modal -->
+  <div class="modal-backdrop hidden" id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="modal-title">Review Cleanup Plan</h2>
+        <button class="btn-icon" id="modal-close" aria-label="Close dialog">&times;</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+      <div class="modal-footer" id="modal-footer"></div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-region" id="toast-region" aria-live="polite"></div>
+
+  <script type="module" src="src/js/app.js"></script>
+</body>
+</html>

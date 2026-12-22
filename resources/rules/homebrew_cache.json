@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "id": "sh.brew.cache",
+  "version": "1.0.0",
+  "display_name": "Homebrew Download Cache",
+  "description": "Cached Homebrew bottle archives and source downloads.",
+  "category": "developer_tools",
+  "application": {
+    "name": "Homebrew",
+    "bundle_ids": [],
+    "running_check": "none"
+  },
+  "supported_macos": { "min": "13.0", "max": "" },
+  "allowed_roots": ["$HOME/Library/Caches/Homebrew"],
+  "excluded_paths": [],
+  "match": {
+    "relative_globs": ["*"],
+    "min_age_hours": 0,
+    "entry_types": ["file", "directory"],
+    "exclude_symlinks": true,
+    "exclude_cloud_placeholders": true
+  },
+  "risk": "LOW_RISK",
+  "dependencies": { "check_id": "none" },
+  "cleanup": {
+    "handler_id": "trash_validated_path",
+    "strategy": "move_to_trash",
+    "reversible": true,
+    "requires_confirmation": true,
+    "auto_selectable": true
+  },
+  "regeneration": "Homebrew re-downloads bottles automatically when installing or upgrading packages.",
+  "user_explanation": "Removes cached Homebrew downloads only. Installed formulas and casks remain completely intact."
+}

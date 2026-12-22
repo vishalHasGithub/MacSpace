@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "id": "com.microsoft.office.cache",
+  "version": "1.0.0",
+  "display_name": "Microsoft Office Caches",
+  "description": "Temporary caches stored by Microsoft Word, Excel, and PowerPoint.",
+  "category": "application_caches",
+  "application": {
+    "name": "Microsoft Office",
+    "bundle_ids": ["com.microsoft.Word", "com.microsoft.Excel", "com.microsoft.Powerpoint"],
+    "running_check": "warn_and_skip"
+  },
+  "supported_macos": { "min": "13.0", "max": "" },
+  "allowed_roots": [
+    "$HOME/Library/Caches/com.microsoft.Word",
+    "$HOME/Library/Caches/com.microsoft.Excel",
+    "$HOME/Library/Caches/com.microsoft.Powerpoint"
+  ],
+  "excluded_paths": [],
+  "match": {
+    "relative_globs": ["*"],
+    "min_age_hours": 24,
+    "entry_types": ["file", "directory"],
+    "exclude_symlinks": true,
+    "exclude_cloud_placeholders": true
+  },
+  "risk": "LOW_RISK",
+  "dependencies": { "check_id": "none" },
+  "cleanup": {
+    "handler_id": "trash_validated_path",
+    "strategy": "move_to_trash",
+    "reversible": true,
+    "requires_confirmation": true,
+    "auto_selectable": true
+  },
+  "regeneration": "Office apps regenerate temporary caches as needed.",
+  "user_explanation": "Clears only Office cache folders older than 24 hours. Documents, AutoRecovery files, templates, and licenses are untouched."
+}

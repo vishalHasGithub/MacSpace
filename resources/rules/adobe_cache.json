@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "id": "com.adobe.cache",
+  "version": "1.0.0",
+  "display_name": "Adobe Application Caches",
+  "description": "Temporary Adobe Creative Cloud and app caches.",
+  "category": "application_caches",
+  "application": {
+    "name": "Adobe",
+    "bundle_ids": ["com.adobe.acc.AdobeDesktopService"],
+    "running_check": "warn"
+  },
+  "supported_macos": { "min": "13.0", "max": "" },
+  "allowed_roots": ["$HOME/Library/Caches/Adobe"],
+  "excluded_paths": ["$HOME/Library/Application Support/Adobe"],
+  "match": {
+    "relative_globs": ["*"],
+    "min_age_hours": 24,
+    "entry_types": ["file", "directory"],
+    "exclude_symlinks": true,
+    "exclude_cloud_placeholders": true
+  },
+  "risk": "REVIEW_REQUIRED",
+  "dependencies": { "check_id": "none" },
+  "cleanup": {
+    "handler_id": "trash_validated_path",
+    "strategy": "move_to_trash",
+    "reversible": true,
+    "requires_confirmation": true,
+    "auto_selectable": false
+  },
+  "regeneration": "Adobe apps recreate media and thumbnail caches when projects are reopened.",
+  "user_explanation": "Review before removing so active video/photo projects do not need to rebuild large previews immediately. Settings and creative documents are untouched."
+}

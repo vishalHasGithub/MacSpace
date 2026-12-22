@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "id": "macos.user.logs",
+  "version": "1.0.0",
+  "display_name": "User Application Logs",
+  "description": "Diagnostic log files older than 7 days in ~/Library/Logs.",
+  "category": "logs",
+  "application": {
+    "name": "macOS User Logs",
+    "bundle_ids": [],
+    "running_check": "none"
+  },
+  "supported_macos": { "min": "13.0", "max": "" },
+  "allowed_roots": ["$HOME/Library/Logs"],
+  "excluded_paths": [],
+  "match": {
+    "relative_globs": ["*"],
+    "min_age_hours": 168,
+    "entry_types": ["file", "directory"],
+    "exclude_symlinks": true,
+    "exclude_cloud_placeholders": true
+  },
+  "risk": "REVIEW_REQUIRED",
+  "dependencies": { "check_id": "none" },
+  "cleanup": {
+    "handler_id": "trash_validated_path",
+    "strategy": "move_to_trash",
+    "reversible": true,
+    "requires_confirmation": true,
+    "auto_selectable": false
+  },
+  "regeneration": "Applications create fresh log files when they next run.",
+  "user_explanation": "Old logs can usually be removed, but keep them if you are currently troubleshooting an app crash."
+}

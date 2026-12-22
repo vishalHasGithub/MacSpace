@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "id": "us.zoom.xos.cache",
+  "version": "1.0.0",
+  "display_name": "Zoom Cache",
+  "description": "Temporary Zoom client cache data.",
+  "category": "application_caches",
+  "application": {
+    "name": "Zoom",
+    "bundle_ids": ["us.zoom.xos"],
+    "running_check": "warn_and_skip"
+  },
+  "supported_macos": { "min": "13.0", "max": "" },
+  "allowed_roots": ["$HOME/Library/Caches/us.zoom.xos"],
+  "excluded_paths": ["$HOME/Library/Application Support/zoom.us"],
+  "match": {
+    "relative_globs": ["*"],
+    "min_age_hours": 0,
+    "entry_types": ["file", "directory"],
+    "exclude_symlinks": true,
+    "exclude_cloud_placeholders": true
+  },
+  "risk": "LOW_RISK",
+  "dependencies": { "check_id": "none" },
+  "cleanup": {
+    "handler_id": "trash_validated_path",
+    "strategy": "move_to_trash",
+    "reversible": true,
+    "requires_confirmation": true,
+    "auto_selectable": true
+  },
+  "regeneration": "Zoom recreates temporary cache files during meetings.",
+  "user_explanation": "Removes Zoom temporary cache only. Recorded meetings and preferences are never touched."
+}
